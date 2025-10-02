@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>MiniRPG Full Sprite</title>
+<style>
+body { background:#111; color:white; text-align:center; font-family:sans-serif; }
+canvas { background:#222; display:block; margin:auto; border:2px solid white; }
+button { padding:10px 20px; margin:10px; font-size:16px; cursor:pointer; }
+</style>
+</head>
+<body>
+<h1>Mini RPG Full Sprite</h1>
+<div id="menu">
+  <h3>Chọn class</h3>
+  <button onclick="startGame('warrior')">Chiến binh</button>
+  <button onclick="startGame('mage')">Pháp sư</button>
+  <button onclick="startGame('archer')">Cung thủ</button>
+</div>
+<canvas id="gameCanvas" width="800" height="500"></canvas>
+<script>
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+let keys={}, player, monsters=[], bullets=[], skills=[], npcs=[], weapons=[], gameStarted=false, difficulty=1;
+
+// Load images
+const images = {
+    player: { warrior:new Image(), mage:new Image(), archer:new Image() },
+    monsters: [], npc:new Image(), skills:{ fireball:new Image(), slash:new Image() }, background:new Image()
+};
+images.player.warrior.src="assets/player/warrior.png";
+images.player.mage.src="assets/player/mage.png";
+images.player.archer.src="assets/player/archer.png";
+for(let i=1;i<=4;i++){ let img=new Image(); img.src=`assets/monsters/monster${i}.png`; images.monsters.push(img);}
+images.monsters.push(new Image()); images.monsters[4].src="assets/monsters/boss.png";
+images.npc.src="assets/npc/npc.png";
+images.skills.fireball.src="assets/skills/fireball.png";
+images.skills.slash.src="assets/skills/slash.png";
+images.background.src="assets/background.png";
+
+document.addEventListener("keydown", e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener("keyup", e=>keys[e.key.toLowerCase()]=false);
+
+// Classes
+class Player{
+  constructor(cls){
+    this.cls=cls; this.x=50; this.y=250; this.size=40;
+    this.hp=100; this.mana=50; this.level=1; this.exp=0;
+    this.weapon=null; this.skills=[]; this.img=images.player[cls];
+  }
+  move(dx,dy){ this.x=Math.max(0,Math.min(canvas.width-this.size,this.x+dx)); this.y=Math.max(0,Math.min(canvas.height-this.size,this.y+dy));}
+  gainExp(amount){ this.exp+=amount; if(this.exp>=50){ this.level++; this.exp=0; this.hp+=20; alert("Level Up! "+this.level);}}
+  pickWeapon(w){ this.weapon=w; }
+}
+class Weapon{ constructor(name,dmg,speed,range){ this.name=name; this.dmg=dmg; this.speed=speed; this.range=range;} }
+class Skill{ constructor(name,dmg,cooldown){ this.name=name; this.dmg=dmg; this.baseCooldown=cooldown; this.cooldown=0; this.img=images.skills[name.toLowerCase()]||null; } }
+class Monster{ constructor(x,y,hp,speed,img){ this.x=x; this.y=y; this.hp=hp; this.speed=speed; this.size=40; this.img=img; } update(){ this.x-=this.speed; } }
+class NPC{ constructor(x,y,img){ this.x=x; this.y=y; this.active=true; this.img=img; } interact(p){ if(!this.active) return; let bonus=Math.floor(Math.random()*3); switch(bonus){ case 0:p.hp+=20; break; case 1: if(p.weapon)p.weapon.dmg+=5; break; case 2:p.skills.push(new Skill("Fireball",20,5)); break; } this.active=false; } }
+
+// Game functions
+function startGame(cls){
+  gameStarted=true; document.getElementById("menu").style.display="none";
+  player=new Player(cls); bullets=[]; skills=[]; monsters=[]; npcs=[];
+  weapons=[]; for(let i=0;i<30;i++) weapons.push(new Weapon("W"+i,5+Math.floor(Math.random()*20),5,200));
+  requestAnimationFrame(gameLoop);
+}
+function spawnMonster(){ let y=Math.random()*(canvas.height-40); let img=images.monsters[Math.floor(Math.random()*5)]; monsters.push(new Monster(canvas.width-50,y,30+difficulty*10,1+difficulty,img)); }
+function spawnNPC(){ let y=Math.random()*(canvas.height-40); npcs.push(new NPC(Math.random()*(canvas.width-50),y,images.npc)); }
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(images.background,0,0,canvas.width,canvas.height);
+  ctx.drawImage(player.img,player.x,player.y,player.size,player.size);
+  monsters.forEach(m=>ctx.drawImage(m.img,m.x,m.y,m.size,m.size));
+  bullets.forEach(b=>{ if(b.img) ctx.drawImage(b.img,b.x,b.y,15,15); else ctx.fillStyle="yellow"; ctx.fillRect(b.x,b.y,5,5); });
+  skills.forEach(s=>{ if(s.img) ctx.drawImage(s.img,s.x,s.y,25,25); else ctx.fillStyle="lime"; ctx.fillRect(s.x,s.y,10,10); });
+  npcs.forEach(n=>{ if(n.active) ctx.drawImage(n.img,n.x,n.y,30,30); });
+  ctx.fillStyle="white"; ctx.fillText(`HP:${player.hp} | Level:${player.level} | EXP:${player.exp}/50`,10,20);
+}
+
+function update(){
+  if(!gameStarted) return;
+  if(keys['w']) player.move(0,-3);
+  if(keys['s']) player.move(0,3);
+  if(keys['a']) player.move(-3,0);
+  if(keys['d']) player.move(3,0);
+  if(keys['j'] && bullets.length<5) { bullets.push({x:player.x+player.size,y:player.y+player.size/2,speed:5,dmg:10,img:null}); keys['j']=false; }
+  if(keys['k']) { skills.push({x:player.x+player.size,y:player.y+player.size/2,speed:4,dmg:20,img:images.skills.fireball}); keys['k']=false; }
+  if(keys['l']) { monsters.forEach(m=>m.hp-=30); keys['l']=false; }
+
+  bullets.forEach((b,i)=>{ b.x+=b.speed; if(b.x>canvas.width) bullets.splice(i,1); });
+  skills.forEach((s,i)=>{ s.x+=s.speed; if(s.x>canvas.width) skills.splice(i,1); });
+
+  monsters.forEach((m,mi)=>{
+    m.update();
+    if(m.x<0){ alert("Bạn thua!"); gameStarted=false; }
+    bullets.forEach((b,bi)=>{ if(b.x>m.x && b.x<m.x+m.size && b.y>m.y && b.y<m.y+m.size){ m.hp-=b.dmg; bullets.splice(bi,1); } });
+    skills.forEach((s,si)=>{ if(s.x>m.x && s.x<m.x+m.size && s.y>m.y && s.y<m.y+m.size){ m.hp-=s.dmg; skills.splice(si,1); } });
+    if(m.hp<=0){ monsters.splice(mi,1); player.gainExp(10); }
+  });
+
+  npcs.forEach(n=>{ if(n.active && player.x<n.x+30 && player.x+player.size>n.x && player.y<n.y+30 && player.y+player.size>n.y) n.interact(player); });
+}
+
+setInterval(()=>{ if(gameStarted && Math.random()<0.05) spawnMonster(); },1000);
+setInterval(()=>{ if(gameStarted && Math.random()<0.01) spawnNPC(); },3000);
+
+function gameLoop(){ if(gameStarted){ update(); draw(); requestAnimationFrame(gameLoop); } }
+</script>
+</body>
+</html>
